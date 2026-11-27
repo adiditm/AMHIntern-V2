@@ -1,4 +1,11 @@
 <?
+// --- Security guard (security/hardening-php56) ---
+// Script ini menonaktifkan pebisnis yang tidak aktif > 365 hari dan dijalankan
+// oleh cron. Sebelumnya siapa pun bisa memicunya lewat
+// /main/deactivebis.php?op=deactive tanpa autentikasi.
+require_once __DIR__ . '/../classes/cron_guard.php';
+amh_cron_guard();
+
 date_default_timezone_set('Asia/Jakarta');
 $mtime = microtime(); 
 $mtime = explode(" ",$mtime); 

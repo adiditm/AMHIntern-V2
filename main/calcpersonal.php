@@ -1,4 +1,10 @@
 <?
+// --- Security guard (security/hardening-php56) ---
+// Script ini mengubah data finansial; sebelumnya bisa dipanggil publik
+// tanpa autentikasi. Lihat classes/cron_guard.php.
+require_once __DIR__ . '/../classes/cron_guard.php';
+amh_cron_guard();
+
 date_default_timezone_set('Asia/Jakarta');
 $mtime = microtime(); 
 $mtime = explode(" ",$mtime); 
@@ -21,14 +27,16 @@ $vMsg="";
    //echo "==================================================================================================";
   // $vMsg.="==================================================================================================";
 
-  $vMonth=$_GET['uMonth'];
+  $vMonth = (string)amh_get_int('uMonth', (int)date('m'));
+   if ((int)$vMonth < 1 || (int)$vMonth > 12) $vMonth = date('m');
    if ($vMonth=="") {
       $vMonth=date("m");
    
 		$vMonth = date('m', strtotime('first day of last month'));
 
    }
-   $vYear=$_GET['uYear'];
+   $vYear = (string)amh_get_int('uYear', (int)date('Y'));
+   if ((int)$vYear < 2000 || (int)$vYear > 2100) $vYear = date('Y');
    if ($vYear=="") {
       $vYear=date("Y");
 	  $vYear = date('Y', strtotime('first day of last month'));
@@ -37,12 +45,25 @@ $vMsg="";
    echo $vMsg="Year-Month Data: $vYearMonthData <br><br>";
 	 $vMsgAll.=$vMsg;
 
-   $vMember=trim($_GET['uId']);
-   $vStart=$_GET['uStart'];
-   $vStartSplit=split("_",$vStart);
-   $vStartA=$vStartSplit[0];
-   $vLimit=$vStartSplit[1];
-   $vDateCompile=$_GET['uDate'];
+   $vMember = isset($_GET['uId']) && is_scalar($_GET['uId']) ? trim($_GET['uId']) : '';
+   // Hardening: $vMember masuk ke "fidmember like '%...%'" -- buang
+   // karakter yang bisa memutus string SQL.
+   if (!preg_match('/^[A-Za-z0-9\-]*$/', $vMember)) $vMember = '';
+   $vStart      = isset($_GET['uStart']) ? $_GET['uStart'] : '0_10000';
+   // Hardening: uStart dipakai langsung di "LIMIT $a,$b". Nilai non-angka
+   // sebelumnya lolos ke query mentah (SQL injection). Batasi ke digit.
+   $vStartSplit = explode('_', $vStart);
+   $vStartA = (int)(isset($vStartSplit[0]) ? $vStartSplit[0] : 0);
+   $vLimit  = (int)(isset($vStartSplit[1]) ? $vStartSplit[1] : 10000);
+   if ($vStartA < 0) $vStartA = 0;
+   if ($vLimit <= 0 || $vLimit > 50000) $vLimit = 50000;
+   $vDateCompile = function_exists('amh_get_date')
+       ? amh_get_date('uDate', date('Y-m-d'))
+       : date('Y-m-d');
+   // Hardening: $vDateCompile menentukan periode kompilasi bonus dan
+   // masuk ke beberapa query; wajib format tanggal yang sah.
+   if (!preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/', $vDateCompile))
+       $vDateCompile = date('Y-m-d');
    if ($vDateCompile=='')
        $vDateCompile=date("Y-m-d");
 

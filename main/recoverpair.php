@@ -1,4 +1,10 @@
 <?
+// --- Security guard (security/hardening-php56) ---
+// Script ini mengubah data finansial; sebelumnya bisa dipanggil publik
+// tanpa autentikasi. Lihat classes/cron_guard.php.
+require_once __DIR__ . '/../classes/cron_guard.php';
+amh_cron_guard();
+
 date_default_timezone_set('Asia/Jakarta');
 $mtime = microtime(); 
 $mtime = explode(" ",$mtime); 

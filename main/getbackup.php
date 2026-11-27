@@ -1,6 +1,14 @@
 <?php
 
-if ($_GET['op'] != 'backup') {
+// --- Security hardening (security/hardening-php56) ---
+// Sebelumnya endpoint ini dapat dipanggil siapa saja lewat
+// /main/getbackup.php?op=backup dan akan mengirim SELURUH isi database
+// (termasuk password dan saldo member) sebagai file unduhan .sql.
+// Sekarang wajib sesi administrator.
+require_once __DIR__ . '/../classes/cron_guard.php';
+amh_cron_guard(true);
+
+if (!isset($_GET['op']) || $_GET['op'] != 'backup') {
    echo "<b>No action taken!</b>";
    exit;	
 }

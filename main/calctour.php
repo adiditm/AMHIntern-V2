@@ -1,5 +1,11 @@
 
-<? 
+<?
+// --- Security guard (security/hardening-php56) ---
+// Script ini mengubah data finansial; sebelumnya bisa dipanggil publik
+// tanpa autentikasi. Lihat classes/cron_guard.php.
+require_once __DIR__ . '/../classes/cron_guard.php';
+amh_cron_guard();
+ 
 date_default_timezone_set('Asia/Jakarta');
 $mtime = microtime(); 
 $mtime = explode(" ",$mtime); 
@@ -17,10 +23,14 @@ include_once("../classes/ruleconfigclass.php");
 
           <? 
 
-		   $vStart=$_GET['uStart'];
-		   $vStartSplit=split("_",$vStart);
-		   $vStartA=$vStartSplit[0];
-		   $vLimit=$vStartSplit[1];
+		   $vStart      = isset($_GET['uStart']) ? $_GET['uStart'] : '0_10000';
+   // Hardening: uStart dipakai langsung di "LIMIT $a,$b". Nilai non-angka
+   // sebelumnya lolos ke query mentah (SQL injection). Batasi ke digit.
+   $vStartSplit = explode('_', $vStart);
+   $vStartA = (int)(isset($vStartSplit[0]) ? $vStartSplit[0] : 0);
+   $vLimit  = (int)(isset($vStartSplit[1]) ? $vStartSplit[1] : 10000);
+   if ($vStartA < 0) $vStartA = 0;
+   if ($vLimit <= 0 || $vLimit > 50000) $vLimit = 50000;
    
 			$vIdPromo = 'P-001';
 			$vSQL="select * from m_promo where fidpromo='$vIdPromo'";

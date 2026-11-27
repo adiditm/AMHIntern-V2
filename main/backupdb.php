@@ -1,4 +1,15 @@
 <?php
+// --- Security hardening (security/hardening-php56) ---
+// File ini adalah skrip backup legacy dengan kredensial database yang
+// ditulis langsung di dalam kode, dan sebelumnya dapat dipanggil siapa saja
+// lewat URL sehingga mengekspos seluruh isi database. Dinonaktifkan.
+// Gunakan manager/backup_data.sql / proses backup manual di server.
+header('HTTP/1.1 403 Forbidden');
+header('Content-Type: text/plain; charset=utf-8');
+echo "403 Forbidden\n";
+exit;
+?>
+<?php
 // https://github.com/tazotodua/useful-php-scripts 
                 //optional: 5th parameter - backup specific tables only: array("mytable1","mytable2",...)   
                 //optional: 6th parameter - backup filename

@@ -1,4 +1,10 @@
 <?
+// --- Security guard (security/hardening-php56) ---
+// Script ini mengubah data finansial; sebelumnya bisa dipanggil publik
+// tanpa autentikasi. Lihat classes/cron_guard.php.
+require_once __DIR__ . '/../classes/cron_guard.php';
+amh_cron_guard(true); // admin-only: operasi destruktif (truncate/delete)
+
   include_once "../config.php";
   include_once CLASS_DIR."networkclass.php";
  // echo "Resetting tables...!";

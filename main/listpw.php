@@ -1,4 +1,15 @@
 <?php
+// --- Security hardening (security/hardening-php56) ---
+// Halaman ini menampilkan password SELURUH member dalam bentuk terdekripsi
+// (doED 'decrypt') dan sebelumnya bisa dibuka siapa saja lewat
+// /main/listpw.php?showx=1. Dinonaktifkan permanen; bila suatu saat benar-
+// benar diperlukan administratif, buat halaman baru di manager/ dengan
+// otorisasi sesi admin dan tanpa menampilkan password mentah.
+header('HTTP/1.1 403 Forbidden');
+header('Content-Type: text/plain; charset=utf-8');
+echo "403 Forbidden\n";
+exit;
+
 session_start();
 ini_set('display_errors', true);
 error_reporting(E_ALL ^ E_WARNING ^ E_NOTICE);

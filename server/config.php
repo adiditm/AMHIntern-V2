@@ -8,6 +8,12 @@
     if (!defined('GROQ_API_KEY')) {
         define('GROQ_API_KEY', '');
     }
+    // Token untuk script operasional di main/ (calc*.php, deltemp.php, dst).
+    // Isi nilai sebenarnya di server/config.secret.php. Bila kosong, script
+    // tersebut hanya bisa dijalankan oleh sesi admin yang login.
+    if (!defined('CRON_TOKEN')) {
+        define('CRON_TOKEN', '');
+    }
 
     $vHost=$_SERVER['HTTP_HOST'];
  //$vRoot=getcwd().'/';

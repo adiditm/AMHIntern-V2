@@ -8,6 +8,16 @@
  *
  * This file is intended to be called by cron (HTTP or CLI).
  */
+
+// --- Security guard (security/hardening-php56) ---
+// Script ini menghapus transaksi pending yang sudah kedaluwarsa dan dijalankan
+// oleh cron. Sebelumnya siapa pun bisa memicu DELETE lewat
+// /main/deactivetrx.php?op=delete tanpa autentikasi (dan memicu email laporan
+// lewat mode dry-run).
+// Pemanggilan manual via terminal: php deactivetrx.php --delete --token=xxxx
+require_once __DIR__ . '/../classes/cron_guard.php';
+amh_cron_guard();
+
 date_default_timezone_set('Asia/Jakarta');
 
 include_once(dirname(__FILE__) . '/../server/config.php');
