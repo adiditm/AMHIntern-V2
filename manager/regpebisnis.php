@@ -8,7 +8,6 @@
   include_once("../classes/networkclass.php");
   include_once("../classes/memberclass.php");
   include_once("../classes/komisiclass.php");
-  include_once("../classes/actionpayclass.php");
 
   $vMailFrom=$oRules->getSettingByField('fmailadmin');
 //print_r($_POST);
@@ -563,7 +562,7 @@ $(document).ready(function(){
 
 
    $('#caption').html('Edit Pebisnis');
-   $('#fnamabank').select2();
+   $('#fnamabank').select2({ tags: true });
 
 
    /*$('#tfTglLahir').datepicker({
@@ -2038,7 +2037,9 @@ function removeSpecChar(e) {
 function saveText(){
    var combo = document.getElementById('fnamabank');
    var hiddenElement = document.getElementById('hNamaBank');
-   hiddenElement.value = combo.options[combo.selectedIndex].text;
+   if (combo && hiddenElement && combo.selectedIndex >= 0) {
+      hiddenElement.value = combo.options[combo.selectedIndex].text;
+   }
 }
  </script>
 
@@ -2177,17 +2178,64 @@ function saveText(){
                                     <div class="input-group">
                                       <span class="input-group-addon"> <i class="fa fa-id-card"></i></span>
                                       <select class="form-control m-bot15" id="fnamabank" name="fnamabank" onChange="saveText()">
-                                          <option value="" selected="selected">--Pilih / Choose--</option>
+                                          <option value="">--Pilih / Choose--</option>
                                           <?php
-                                              
-                                              $bank = $oActionPay->getListBank();
-                                              if($bank['status']=='0001') {
-                                                $vList = $bank['data'];
-                                              foreach($vList as $key=>$val) {
+                                              $vBankOptions = array();
+                                              $vSeenCodes = array();
+                                              $vSeenNames = array();
+                                              $vSQLBank = "SELECT fnamabank, fkdbankreal FROM m_bank WHERE faktif='1' AND IFNULL(fkdbankreal,'') <> '' AND fkdbankreal NOT LIKE '%XXX' ORDER BY fnamabank ASC";
+                                              $db->query($vSQLBank);
+                                              while ($db->next_record()) {
+                                                $vCode = trim((string)$db->f('fkdbankreal'));
+                                                $vName = trim((string)$db->f('fnamabank'));
+                                                if ($vCode !== '' && $vName !== '') {
+                                                  $vCodeLow = strtolower($vCode);
+                                                  $vNameLow = strtolower($vName);
+                                                  if (!isset($vSeenCodes[$vCodeLow])) {
+                                                    $vBankOptions[] = array('code' => $vCode, 'name' => $vName);
+                                                    $vSeenCodes[$vCodeLow] = true;
+                                                    $vSeenNames[$vNameLow] = true;
+                                                  }
+                                                }
+                                              }
+                                              $vSQLBankOld = "SELECT fnamabank, REPLACE(fkdbankreal, 'XXX', '') AS base_code FROM m_bank WHERE faktif='1' AND fkdbankreal LIKE '%XXX' ORDER BY fnamabank ASC";
+                                              $db->query($vSQLBankOld);
+                                              while ($db->next_record()) {
+                                                $vCode = trim((string)$db->f('base_code'));
+                                                $vName = trim((string)$db->f('fnamabank'));
+                                                if ($vCode !== '' && $vName !== '') {
+                                                  $vCodeLow = strtolower($vCode);
+                                                  $vNameLow = strtolower($vName);
+                                                  if (!isset($vSeenCodes[$vCodeLow]) && !isset($vSeenNames[$vNameLow])) {
+                                                    $vBankOptions[] = array('code' => $vCode, 'name' => $vName);
+                                                    $vSeenCodes[$vCodeLow] = true;
+                                                    $vSeenNames[$vNameLow] = true;
+                                                  }
+                                                }
+                                              }
+                                              usort($vBankOptions, function($a, $b) {
+                                                return strcasecmp($a['name'], $b['name']);
+                                              });
+                                              $vNamaBankTrim = trim((string)$vNamaBank);
+                                              $vMatchedCurrent = false;
+                                              if ($vNamaBankTrim !== '') {
+                                                foreach ($vBankOptions as $vOpt) {
+                                                  if (strcasecmp($vNamaBankTrim, $vOpt['code']) === 0) {
+                                                    $vMatchedCurrent = true;
+                                                    break;
+                                                  }
+                                                }
+                                              }
+                                              if (!$vMatchedCurrent && $vNamaBankTrim !== '' && $vNamaBankTrim !== '-' && $vNamaBankTrim !== '-1') {
                                           ?>
-                                              <option value="<?=$val['code']?>" <? if ($vNamaBank==$val['code']) echo 'selected';?>><?=$val['name']?></option>
-                                          <?php } 
-                                          } else echo "API Connection failed!";
+                                              <option value="<?=htmlspecialchars($vNamaBankTrim, ENT_QUOTES)?>" selected="selected"><?=htmlspecialchars($vNamaBankTrim, ENT_QUOTES)?></option>
+                                          <?php
+                                              }
+                                              foreach ($vBankOptions as $vOpt) {
+                                                $vIsSel = ($vNamaBankTrim !== '' && strcasecmp($vNamaBankTrim, $vOpt['code']) === 0);
+                                          ?>
+                                              <option value="<?=htmlspecialchars($vOpt['code'], ENT_QUOTES)?>" <? if ($vIsSel) echo 'selected="selected"'; ?>><?=htmlspecialchars($vOpt['name'], ENT_QUOTES)?></option>
+                                          <?php }
                                           ?>
                                       </select>
                                       <input type="hidden" name="hNamaBank" id="hNamaBank" value="" />
