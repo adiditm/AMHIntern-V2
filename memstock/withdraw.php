@@ -46,11 +46,60 @@
  $vMessage.="Nama\t\t\t: $vNama\n";
  $vMessage.="ID\t\t\t: $vID\n";
  $vMessageReply="$vNama, silakan tunggu approval dari Admin, withdrawal akan dikirim ke $vRekTo";
- $vBankreal = $oMember->getBankNameReal($oMember->getBankAdm($vUser,$vJenis));
+ if (!function_exists('wdIsValidTextField')) {
+   function wdIsValidTextField($val, $minLen = 2) {
+     $s = trim((string)$val);
+     if ($s === '' || $s === '-1') return false;
+     $alnum = preg_replace('/[^a-zA-Z0-9]/', '', $s);
+     if ($alnum === '' || strlen($s) < $minLen) return false;
+     if (preg_match('/^0+$/', $alnum) || preg_match('/^x+$/i', $alnum)) return false;
+     return true;
+   }
+ }
+ if (!function_exists('wdIsValidRekening')) {
+   function wdIsValidRekening($val) {
+     $s = trim((string)$val);
+     if ($s === '' || $s === '-1') return false;
+     $clean = preg_replace('/[^a-zA-Z0-9]/', '', $s);
+     if (strlen($clean) < 5) return false;
+     if (preg_match('/^0+$/', $clean) || preg_match('/^x+$/i', $clean)) return false;
+     return true;
+   }
+ }
+
+ $vBankRaw = trim((string)$oMember->getBankAdm($vUser,$vJenis));
+ $vAtasNamaRaw = trim((string)$oMember->getAtasNamaAdm($vUser,$vJenis));
+ $vRekRaw = trim((string)$oMember->getRekeningAdm($vUser,$vJenis));
+
+ $vBankValid = wdIsValidTextField($vBankRaw, 2) && wdIsValidTextField($vAtasNamaRaw, 2) && wdIsValidRekening($vRekRaw);
+
+ $vBankDisplay = '';
+ if (wdIsValidTextField($vBankRaw, 2)) {
+   $vBankLookup = $oMember->getBankNameReal($vBankRaw);
+   if (strval($vBankLookup) !== '-1' && trim((string)$vBankLookup) !== '') {
+     $vBankDisplay = trim((string)$vBankLookup);
+   } else if (preg_match('/^[0-9]{3}$/', $vBankRaw)) {
+     $vBankLookupOld = $oMember->getBankNameReal($vBankRaw . 'XXX');
+     if (strval($vBankLookupOld) !== '-1' && trim((string)$vBankLookupOld) !== '') {
+       $vBankDisplay = trim((string)$vBankLookupOld) . ' (' . $vBankRaw . ')';
+     } else {
+       $vBankDisplay = $vBankRaw;
+     }
+   } else {
+     $vBankDisplay = $vBankRaw;
+   }
+ }
+
+ $vAtasNamaDisplay = ($vAtasNamaRaw !== '' && $vAtasNamaRaw !== '-1') ? $vAtasNamaRaw : '';
+ $vRekDisplay = ($vRekRaw !== '' && $vRekRaw !== '-1') ? $vRekRaw : '';
+ $vRekTujuan = $vBankValid ? trim($vBankDisplay . ' ' . $vAtasNamaDisplay . ' ' . $vRekDisplay) : '';
 
  
  if ($vAction=="fPost") {
-   if ($vNom>0 ) {
+   if (!$vBankValid) {
+      $oSystem->jsAlert("Withdraw tidak bisa dilanjutkan, data rekening bank Anda belum lengkap atau tidak valid (Bank, Atas Nama, dan No. Rekening wajib terisi). Hubungi admin untuk melengkapi!");
+      $oSystem->jsLocation("?tack=withdraw");
+   } else if ($vNom>0 ) {
       $vNextID=$oMember->getNextWDID($vTgl);
 	 // if ($vJenis=='sponsor')
       	$vProcess=$oMember->regWithdraw($vNextID,$vID,$vNom,$vTgl,$vKet,$vRekFrom,$vRekTo,$vJenis);
@@ -142,8 +191,8 @@ $(document).ready(function(){
 	
 
 function saveWithdraw() {
-  if ('<?=$vBankreal?>' == '-1') {
-    alert('Withdraw tidak bisa dilanjutkan, data bank Anda tidak valid. Hubungi admin untuk mengoreksi!');
+  if ('<?=$vBankValid ? "1" : "0"?>' != '1') {
+    alert('Withdraw tidak bisa dilanjutkan, data rekening bank Anda belum lengkap atau tidak valid (Bank, Atas Nama, dan No. Rekening wajib terisi). Hubungi admin untuk mengoreksi!');
     return false;
   }
 	var vNom=document.getElementById('tfNom').value;
@@ -243,7 +292,11 @@ function saveWithdraw() {
                    <label>Ditransfer ke Rekening</label>
                   
                     <select name="lmRekTo" id="lmRekTo" onchange="getData(this.value)" class="form-control">
-                      <option value="<?=$oMember->getBankNameReal($oMember->getBankAdm($vUser,$vJenis));?> <?=$oMember->getAtasNamaAdm($vUser,$vJenis)?> <?=$oMember->getRekeningAdm($vUser,$vJenis)?>"><?=$oMember->getBankNameReal($oMember->getBankAdm($vUser,$vJenis))?> <?=$oMember->getAtasNamaAdm($vUser,$vJenis)?> <?=$oMember->getRekeningAdm($vUser,$vJenis)?></option>
+                      <? if ($vBankValid) { ?>
+                      <option value="<?=htmlspecialchars($vRekTujuan, ENT_QUOTES)?>"><?=htmlspecialchars($vRekTujuan, ENT_QUOTES)?></option>
+                      <? } else { ?>
+                      <option value="">-- Data rekening bank belum lengkap, hubungi admin --</option>
+                      <? } ?>
                 
                     </select>
                   </div>
@@ -254,7 +307,7 @@ function saveWithdraw() {
                   <div class="col-lg-6">
                     <label>Pemilik Rekening</label>
 
-                    <input name="tfRekFrom" type="text" id="tfRekFrom" class="form-control" value="<?=$oMember->getAtasNamaAdm($vUser,$vJenis)?>"  />
+                    <input name="tfRekFrom" type="text" id="tfRekFrom" class="form-control" value="<?=htmlspecialchars($vAtasNamaDisplay, ENT_QUOTES)?>"  />
                   </div>
                
 
