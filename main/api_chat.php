@@ -160,96 +160,39 @@ $payload = [
     ]
 ];
 
+$logRole = is_array($chat_role) ? implode(',', $chat_role) : ($chat_role ? $chat_role : 'visitor');
+
+// Primary provider: Groq (fast, high quota). Fall back to Gemini only if
+// Groq is unconfigured or fails.
+if (function_exists('ai_call_groq_fallback') && defined('GROQ_API_KEY') && GROQ_API_KEY !== '') {
+    $groqReply = ai_call_groq_fallback($messages, $system_instruction, GROQ_API_KEY);
+    if ($groqReply !== false) {
+        if (function_exists('ai_log_chat_interaction')) {
+            ai_log_chat_interaction($db, $logRole, $sessionUserId, $last_user_message, $groqReply, 'success');
+        }
+        echo json_encode(['status' => 'success', 'message' => $groqReply]);
+        exit;
+    }
+}
+
 $url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent?key=" . $gemini_api_key;
+$payloadJson = json_encode($payload);
 
-$context = stream_context_create([
-    'http' => [
-        'method' => 'POST',
-        'header' => 'Content-Type: application/json',
-        'content' => json_encode($payload),
-        'ignore_errors' => true
-    ],
-    'ssl' => [
-        'verify_peer' => false,
-        'verify_peer_name' => false
-    ]
-]);
-
-// Up to 3 attempts total (1 initial + 2 retries), retrying on: (a) an
-// outright connection-level failure (file_get_contents returning false
-// before any HTTP response was even received -- confirmed live as an
-// intermittent network blip between this host and Google's API), (b) HTTP
-// 503 UNAVAILABLE -- confirmed live via debug_raw_error as Google's own
-// "This model is currently experiencing high demand... usually temporary"
-// message, or (c) HTTP 429 RESOURCE_EXHAUSTED -- confirmed live this
-// project's actual free-tier limit is a real GenerateRequestsPerMinute...
-// quotaValue of just 5 (not the 15 RPM the general docs describe), so 429
-// is a routine, frequently-hit condition here, not just a rare abuse
-// signal -- worth retrying, unlike a guessed-at delay would be, because
-// Google's own 429 response body includes a precise
-// RetryInfo.retryDelay (e.g. "1.3s") naming exactly how long until the
-// per-minute window allows the next request; honoring that is far more
-// reliable than picking an arbitrary wait. 401/403 (auth problems) are
-// still NOT retried -- no delay fixes those. Each retry's base delay is
-// 0.5s/1.5s (503 or connection failure) or Google's own suggested delay
-// (429, capped at 5s so a single reply can't eat the whole request),
-// plus up to +-20% random jitter so that if several of this widget's
-// users happen to hit an error at the same moment, their retries spread
-// out instead of all landing on Google's API in the same instant -- a
-// low-traffic widget like this one is in no danger of causing that
-// itself, but it's a one-line difference to do it the standard-correct
-// way regardless.
-$maxAttempts = 3;
-$retryDelaysUsec = [500000, 1500000]; // 0.5s, 1.5s base -- one per retry, not per attempt
+$maxAttempts = 2;
+$retryDelaysUsec = [500000];
 $response = false;
 $http_code = 0;
 for ($attempt = 0; $attempt < $maxAttempts; $attempt++) {
-    $response = @file_get_contents($url, false, $context);
-    $http_code = 0;
-    if ($response !== false && isset($http_response_header[0])) {
-        preg_match('#HTTP/[\d\.]+\s+(\d+)#i', $http_response_header[0], $matches);
-        if (isset($matches[1])) {
-            $http_code = intval($matches[1]);
-        }
-    }
-    $shouldRetry = ($response === false || $http_code === 503 || $http_code === 429);
+    $res = ai_http_post_json($url, array('Content-Type: application/json'), $payloadJson, 20);
+    $response = $res['body'];
+    $http_code = $res['http_code'];
+    $shouldRetry = ($response === false || $http_code === 503);
     if (!$shouldRetry || $attempt === $maxAttempts - 1) {
         break;
     }
     $baseDelay = $retryDelaysUsec[$attempt];
-    if ($http_code === 429 && $response !== false) {
-        $errBody = json_decode($response, true);
-        if (isset($errBody['error']['details']) && is_array($errBody['error']['details'])) {
-            foreach ($errBody['error']['details'] as $detail) {
-                if (isset($detail['retryDelay']) && preg_match('/^([\d.]+)s$/', $detail['retryDelay'], $m)) {
-                    $baseDelay = min((int)(floatval($m[1]) * 1000000), 5000000); // cap at 5s
-                    break;
-                }
-            }
-        }
-    }
     $jitteredDelay = $baseDelay + mt_rand(-(int)($baseDelay * 0.2), (int)($baseDelay * 0.2));
     usleep($jitteredDelay);
-}
-
-// Gemini failed after every retry above (connection failure OR a non-200
-// status) -- try Groq as a fallback before giving up, so the widget still
-// answers instead of showing an error. Covers every failure type per
-// explicit request (quota exhaustion, Gemini-side outage, our own auth
-// misconfiguration, anything) rather than just the retried ones.
-$logRole = is_array($chat_role) ? implode(',', $chat_role) : ($chat_role ? $chat_role : 'visitor');
-
-if ($response === false || $http_code != 200) {
-    if (function_exists('ai_call_groq_fallback') && defined('GROQ_API_KEY')) {
-        $groqReply = ai_call_groq_fallback($messages, $system_instruction, GROQ_API_KEY);
-        if ($groqReply !== false) {
-            if (function_exists('ai_log_chat_interaction')) {
-                ai_log_chat_interaction($db, $logRole, $sessionUserId, $last_user_message, $groqReply, 'success');
-            }
-            echo json_encode(['status' => 'success', 'message' => $groqReply]);
-            exit;
-        }
-    }
 }
 
 if ($response === false) {

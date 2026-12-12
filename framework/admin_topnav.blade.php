@@ -315,6 +315,10 @@
   var CARD_PRIMARY_COUNT = 3; // how many data columns (after the nav/radio cell) stay always-visible
   function cardifyListTables() {
     document.querySelectorAll('.right_col table.pme-main').forEach(function(table) {
+      if ((table.closest && table.closest('.no-cardify')) || table.classList.contains('no-cardify')) {
+        table.classList.remove('amh-card-table');
+        return;
+      }
       if (!table.dataset.cardified) {
         var headerRow = table.querySelector('tr.pme-header');
         var dataRows = table.querySelectorAll('tr[class^="pme-row-"]');

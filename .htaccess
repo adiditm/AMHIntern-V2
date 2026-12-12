@@ -1,5 +1,26 @@
 
 
+# Disable directory browsing
+Options -Indexes
+
+# Block access to sensitive files and directories
+<FilesMatch "\.(sql|log|bak|sh|py|md|yml|yaml|json|lock|env|ini)$">
+  Order allow,deny
+  Deny from all
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule ^(\.git|\.claude|\.agents|\.codex|\.vscode|server|classes|backupdb|Bahan|cron|tests|node_modules)/ - [F,L]
+</IfModule>
+
+# Basic security headers (Apache 2.4 / CentOS 7)
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>
+
 # php -- BEGIN cPanel-generated handler, do not edit
 # Set the “ea-php56” package as the default “PHP” programming language.
 <IfModule mime_module>

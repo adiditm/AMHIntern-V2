@@ -41,7 +41,10 @@
 			var $Host     = "localhost";
 			var $Database = "amhtechno_inv2";
 			var $User     = "amhtechno_inv2";
-			var $Password = "j4l4nm4sihp4nj4ng";     
+			var $Password = "";
+			function __construct() {
+				$this->Password = defined('DB_PASS_V2') ? DB_PASS_V2 : '';
+			}
         }
         $vMarkDev="TRAINING SITE";
   } else if (preg_match("/trial.amhtechno/i",$vHost)){ 
@@ -49,7 +52,10 @@
 			var $Host     = "localhost";
 			var $Database = "amhtechn_intrial";
 			var $User     = "amhtechn_intrial";
-			var $Password = "j4l4nm4sihp4nj4ng";
+			var $Password = "";
+			function __construct() {
+				$this->Password = defined('DB_PASS_TRIAL') ? DB_PASS_TRIAL : '';
+			}
         }
         $vMarkDev="TESTING DEV SITE";
   } else {  
@@ -57,7 +63,10 @@
 			var $Host     = "localhost";
 			var $Database = "amhtechn_intern";
 			var $User     = "amhtechn_intern";
-			var $Password = "j4l4nm4sihp4nj4ng";
+			var $Password = "";
+			function __construct() {
+				$this->Password = defined('DB_PASS_INTERN') ? DB_PASS_INTERN : '';
+			}
 		  }
          $vMarkDev="";
   }
@@ -66,7 +75,10 @@
 	var $Host     = "localhost";
 	var $Database = "amhtechn_amhtechno";
 	var $User     = "amhtechn_amhtech";
-	var $Password = "Aminah?Techno+2019";
+	var $Password = "";
+	function __construct() {
+		$this->Password = defined('DB_PASS_AMHTECH') ? DB_PASS_AMHTECH : '';
+	}
   }
 
 	$db=new DB_Example;
@@ -94,14 +106,12 @@
 
 	@mysql_select_db($dataBase,$conn);
 
-	if ($_SESSION['LoginUser'] !='') {
-		$vLogin = $_SESSION['LoginUser'] ;
+	if (isset($_SESSION['LoginUser']) && $_SESSION['LoginUser'] != '') {
+		$vLogin = mysql_real_escape_string($_SESSION['LoginUser']);
 		
-		
-		
-		$vSQL = "update m_admin set  flastactive=now() where fidmember='$vLogin'";
+		$vSQL = "update m_admin set flastactive=now() where fidmember='$vLogin'";
 		$db->query($vSQL);
-		$vSQL = "update m_anggota set  flastactive=now() where fidmember='$vLogin'";
+		$vSQL = "update m_anggota set flastactive=now() where fidmember='$vLogin'";
 		$db->query($vSQL);
 		
 	}

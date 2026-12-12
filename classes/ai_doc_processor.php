@@ -126,7 +126,61 @@ function ai_chunk_text($text, $chunkSize = 700, $overlap = 75) {
     return array_values(array_filter($chunks, function ($c) { return $c !== ''; }));
 }
 
+// Shared HTTP JSON POST helper. Uses cURL with IPv4 + explicit timeouts and
+// SSL_VERIFYPEER disabled (host PHP 5.6 lacks an up-to-date CA bundle, which
+// caused cURL SSL error 20 when peer verification was enabled). Disabling
+// IPv6 resolution and setting Connection: close avoids 60s+ socket hangs on
+// file_get_contents() over HTTP/1.1 or unreachable IPv6 on shared hosting.
+function ai_http_post_json($url, $headers, $payloadJson, $timeout = 20) {
+    if (function_exists('curl_init')) {
+        $ch = curl_init($url);
+        curl_setopt($ch, CURLOPT_POST, true);
+        curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, $payloadJson);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
+        curl_setopt($ch, CURLOPT_TIMEOUT, $timeout);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
+        if (defined('CURL_IPRESOLVE_V4')) {
+            curl_setopt($ch, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V4);
+        }
+        $body = curl_exec($ch);
+        $httpCode = intval(curl_getinfo($ch, CURLINFO_HTTP_CODE));
+        $err = ($body === false) ? curl_error($ch) : '';
+        curl_close($ch);
+        return array('body' => $body, 'http_code' => $httpCode, 'error' => $err);
+    }
+
+    $headerStr = implode("\r\n", array_merge($headers, array('Connection: close')));
+    $context = stream_context_create(array(
+        'http' => array(
+            'method'          => 'POST',
+            'header'          => $headerStr,
+            'content'         => $payloadJson,
+            'timeout'         => $timeout,
+            'protocol_version'=> 1.0,
+            'ignore_errors'   => true,
+        ),
+        'ssl' => array(
+            'verify_peer'      => false,
+            'verify_peer_name' => false,
+        ),
+    ));
+    $body = @file_get_contents($url, false, $context);
+    $httpCode = 0;
+    if ($body !== false && isset($http_response_header[0])) {
+        if (preg_match('#HTTP/[\d\.]+\s+(\d+)#i', $http_response_header[0], $m)) {
+            $httpCode = intval($m[1]);
+        }
+    }
+    return array('body' => $body, 'http_code' => $httpCode, 'error' => '');
+}
+
 function ai_get_embedding($text, $apiKey, $taskType = null) {
+    if (!$apiKey) {
+        return false;
+    }
     $payload = array(
         'content' => array(
             'parts' => array(array('text' => $text)),
@@ -140,45 +194,28 @@ function ai_get_embedding($text, $apiKey, $taskType = null) {
     // name) is retired; gemini-embedding-001 is the current stable
     // embedContent-capable model.
     $url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:embedContent?key=' . $apiKey;
-    $context = stream_context_create(array(
-        'http' => array(
-            'method'  => 'POST',
-            'header'  => 'Content-Type: application/json',
-            'content' => json_encode($payload),
-            'ignore_errors' => true,
-        ),
-        'ssl' => array(
-            'verify_peer' => false,
-            'verify_peer_name' => false,
-        ),
-    ));
-    $response = @file_get_contents($url, false, $context);
-    if ($response === false) {
+    $res = ai_http_post_json($url, array('Content-Type: application/json'), json_encode($payload), 8);
+    if ($res['body'] === false || $res['http_code'] !== 200) {
         return false;
     }
-    $data = json_decode($response, true);
+    $data = json_decode($res['body'], true);
     if (isset($data['embedding']['values']) && is_array($data['embedding']['values'])) {
         return $data['embedding']['values'];
     }
     return false;
 }
 
-// Fallback chat completion via Groq -- called from main/api_chat.php only
-// after every retry against Gemini has already failed (quota exhausted,
-// Gemini-side outage, auth misconfiguration, anything), so the widget
-// still answers instead of surfacing an error. Groq's API is
-// OpenAI-compatible (POST /openai/v1/chat/completions, Bearer auth,
-// messages: [{role, content}]), a different shape from Gemini's
-// contents: [{role, parts:[{text}]}] with a separate system_instruction
-// field -- $geminiMessages and $systemInstruction are translated into
-// one OpenAI-style messages array here (system message first, then
-// user/model turns with 'model' mapped to 'assistant').
+// Chat completion via Groq -- OpenAI-compatible (POST /openai/v1/chat/completions,
+// Bearer auth, messages: [{role, content}]). $geminiMessages and $systemInstruction
+// are translated into one OpenAI-style messages array here (system message first,
+// then user/model turns with 'model' mapped to 'assistant').
 // openai/gpt-oss-120b -- confirmed live via a real key against Groq's own
-// /openai/v1/models listing (llama-3.3-70b-versatile, this function's
-// original pick, no longer exists on Groq's current lineup). Large
-// general-purpose open model, big context window, good instruction
-// following; swap this one constant if Groq's lineup changes again.
+// /openai/v1/models listing. Large general-purpose open model, big context window,
+// good instruction following.
 function ai_call_groq_fallback($geminiMessages, $systemInstruction, $apiKey) {
+    if (!$apiKey) {
+        return false;
+    }
     $groqModel = 'openai/gpt-oss-120b';
 
     $openaiMessages = array();
@@ -208,24 +245,16 @@ function ai_call_groq_fallback($geminiMessages, $systemInstruction, $apiKey) {
         'reasoning_effort' => 'low',
     );
 
-    $context = stream_context_create(array(
-        'http' => array(
-            'method'  => 'POST',
-            'header'  => "Content-Type: application/json\r\nAuthorization: Bearer $apiKey",
-            'content' => json_encode($payload),
-            'ignore_errors' => true,
-        ),
-        'ssl' => array(
-            'verify_peer' => false,
-            'verify_peer_name' => false,
-        ),
-    ));
-
-    $response = @file_get_contents('https://api.groq.com/openai/v1/chat/completions', false, $context);
-    if ($response === false) {
+    $res = ai_http_post_json(
+        'https://api.groq.com/openai/v1/chat/completions',
+        array('Content-Type: application/json', "Authorization: Bearer $apiKey"),
+        json_encode($payload),
+        25
+    );
+    if ($res['body'] === false || $res['http_code'] !== 200) {
         return false;
     }
-    $data = json_decode($response, true);
+    $data = json_decode($res['body'], true);
     if (isset($data['choices'][0]['message']['content'])) {
         return ai_strip_markdown($data['choices'][0]['message']['content']);
     }

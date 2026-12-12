@@ -14,9 +14,9 @@ function utf8ize($d) {
     }
 
     
-	$vType = $_POST['type'];
-	$vFrom = $_POST['from'];
-	$vTo  = $_POST['to'];
+	$vType = isset($_POST['type']) ? $_POST['type'] : '';
+	$vFrom = isset($_POST['from']) ? mysql_real_escape_string($_POST['from']) : '';
+	$vTo   = isset($_POST['to']) ? mysql_real_escape_string($_POST['to']) : '';
 	
 	if ($vType == 'pulsappob')  {
 				 $vSQL = "select *, case when fket like '%PPOB%' then 'PPOB' else 'PULSA' end as fjenis from tb_trxpulsa where  (fserverresponse like '%sukses%' or (fstatustrx='0' and fserverresponse like '%diproses%'))  and ftglentry between '$vFrom' and '$vTo' ";

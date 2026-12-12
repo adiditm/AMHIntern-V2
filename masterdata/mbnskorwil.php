@@ -5,12 +5,84 @@
 				 <h3>Setting Bonus Korwil </h3></label></div>
 
 <style type="text/css">
-  table {
-	  table;
+  /* Tampilan mendatar dengan scroll horizontal di desktop dan mobile */
+  .right_col .table-responsive {
+    overflow-x: auto !important;
+    overflow-y: visible !important;
+    -webkit-overflow-scrolling: touch !important;
+  }
+  .right_col table.pme-main {
+    width: max-content !important;
+    min-width: 100% !important;
+  }
+  .right_col table.pme-main tr.pme-header th,
+  .right_col table.pme-main td[class^="pme-cell-"] {
+    white-space: nowrap !important;
+  }
+  @media (max-width: 767px) {
+    .right_col .table-responsive,
+    .right_col .table-responsive:has(table.pme-main),
+    .right_col .table-responsive:has(table.amh-card-table) {
+      overflow-x: auto !important;
+      overflow-y: visible !important;
+      -webkit-overflow-scrolling: touch !important;
+    }
+    .right_col table.pme-main,
+    .right_col table.pme-main.amh-card-table {
+      display: table !important;
+      width: max-content !important;
+      min-width: 100% !important;
+    }
+    .right_col table.pme-main > tbody,
+    .right_col table.pme-main.amh-card-table > tbody {
+      display: table-row-group !important;
+    }
+    .right_col table.pme-main tr.pme-header,
+    .right_col table.pme-main.amh-card-table tr.pme-header {
+      display: table-row !important;
+    }
+    .right_col table.pme-main tr.pme-header th,
+    .right_col table.pme-main.amh-card-table tr.pme-header th {
+      display: table-cell !important;
+      padding: 8px 12px !important;
+      font-size: 13px !important;
+      white-space: nowrap !important;
+    }
+    .right_col table.pme-main tr[class^="pme-row-"],
+    .right_col table.pme-main.amh-card-table tr[class^="pme-row-"] {
+      display: table-row !important;
+      border: none !important;
+      margin: 0 !important;
+      background: inherit !important;
+      box-shadow: none !important;
+    }
+    .right_col table.pme-main tr[class^="pme-row-"] > td,
+    .right_col table.pme-main.amh-card-table tr[class^="pme-row-"] > td {
+      display: table-cell !important;
+      width: auto !important;
+      padding: 8px 12px !important;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
+      white-space: nowrap !important;
+      font-size: 13px !important;
+    }
+    .right_col table.pme-main .amh-card-primary::before,
+    .right_col table.pme-main .amh-card-secondary::before,
+    .right_col table.pme-main.amh-card-table .amh-card-primary::before,
+    .right_col table.pme-main.amh-card-table .amh-card-secondary::before {
+      display: none !important;
+    }
+    .right_col table.pme-main .amh-card-secondary,
+    .right_col table.pme-main.amh-card-table .amh-card-secondary {
+      display: table-cell !important;
+    }
+    .right_col table.pme-main .amh-card-toggle-cell,
+    .right_col table.pme-main.amh-card-table .amh-card-toggle-cell {
+      display: none !important;
+    }
   }
 </style>
 
-<div class="table-responsive">
+<div class="table-responsive no-cardify">
 <?php
 
 
@@ -264,7 +336,7 @@ new phpMyEdit($opts);
 <script src="../js/scripts.js"></script>
 <script language="javascript">
 $(document).ready(function(){
-
+      $('table.pme-main').addClass('no-cardify');
       $('#caption').html('User Admin Editor');
 	  $(":radio").attr('checked', false)
 	  $('#PME_data_fbnskorwil').attr('dir','rtl');

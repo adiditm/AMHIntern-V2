@@ -149,3 +149,10 @@ UI uses Blade-syntax fragments from `framework/` (e.g., `manager_topnav.blade.ph
   - Group menu `mdm_aitrain` (Dokumen Training AI) dipindahkan posisinya ke atas menu Log Out di sidebar admin.
   - Tujuan: memancing refresh cache PWA di HP Android Samsung folded agar menu muncul.
   - Dikerjakan oleh Antigravity agent App (bukan sesi ini).
+
+### Done (November 2026)
+- **MCP FTP Integration (Nov 2026)**:
+  - Membuat MCP server FTP khusus di `/Users/didit/.gemini/config/ftp_amhintern_mcp.py` dan mendaftarkannya di `/Users/didit/.gemini/config/mcp_config.json` (`ftp-amhintern-prod` & `ftp-amhintern-trial`).
+  - Mengambil kredensial dan remote root langsung dari `WinSCP.ini`: host `amhtechno.com:21`, akun `amhtechno-ftp-533@amhtechno.com`, remote root `/public_html/intern.amhtechno.com`.
+  - Menyediakan tools otomatis: `ftp_upload_file`, `ftp_download_file`, `ftp_list_files`, dan `ftp_read_file`. Dapat juga dijalankan via CLI: `python3 /Users/didit/.gemini/config/ftp_amhintern_mcp.py upload <local_path> [remote_path]`.
+

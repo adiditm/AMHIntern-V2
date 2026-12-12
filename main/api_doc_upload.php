@@ -1,8 +1,17 @@
 <?php
 // main/api_doc_upload.php
+if (session_id() == '') {
+    session_start();
+}
 include_once "../server/config.php";
 include_once "../classes/ai_doc_processor.php";
 header('Content-Type: application/json');
+
+if (!isset($_SESSION['LoggedIn']) || $_SESSION['LoggedIn'] !== 'Yes' || !isset($_SESSION['Priv']) || $_SESSION['Priv'] !== 'administrator') {
+    http_response_code(403);
+    echo json_encode(array('status' => 'error', 'message' => 'Unauthorized'));
+    exit;
+}
 set_time_limit(120); // default max_execution_time is 30s on this host;
                       // chunking + N sequential embedding calls can exceed
                       // that on a large document. No-op if the host has

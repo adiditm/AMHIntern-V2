@@ -151,6 +151,14 @@ $ai_chat_greeting = $ai_chat_role_name !== null
   #ai-chat-input::placeholder {
     color: #cbd5e1;
   }
+  .ai-message a {
+    color: #38bdf8;
+    text-decoration: underline;
+    word-break: break-word;
+  }
+  .ai-message.user a {
+    color: #ffffff;
+  }
   #ai-chat-send {
     background-color: transparent;
     border: none;
@@ -305,10 +313,30 @@ document.addEventListener('DOMContentLoaded', function() {
     box.style.display = 'none';
   });
 
+  function formatMessageHtml(text) {
+    const escaped = String(text)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+    const urlRegex = /\b((?:https?:\/\/|www\.)[^\s<>"']+|(?:[a-z0-9-]+\.)+(?:com|co\.id|id|net|org|io|dev|app|info|biz)(?:\/[^\s<>"']*)?)/gi;
+    const linked = escaped.replace(urlRegex, function (match) {
+      let url = match;
+      let trailing = '';
+      while (/[.,;:!?)]$/.test(url)) {
+        trailing = url.slice(-1) + trailing;
+        url = url.slice(0, -1);
+      }
+      if (!url) return match;
+      const href = /^https?:\/\//i.test(url) ? url : 'https://' + url;
+      return '<a href="' + href + '" target="_blank" rel="noopener noreferrer">' + url + '</a>' + trailing;
+    });
+    return linked.replace(/\n/g, '<br>');
+  }
+
   function addMessage(text, sender) {
     const msg = document.createElement('div');
     msg.classList.add('ai-message', sender);
-    msg.innerHTML = text.replace(/\n/g, '<br>');
+    msg.innerHTML = formatMessageHtml(text);
     messagesDiv.appendChild(msg);
     messagesDiv.scrollTop = messagesDiv.scrollHeight;
   }
@@ -322,24 +350,35 @@ document.addEventListener('DOMContentLoaded', function() {
     return msg;
   }
 
+  let isSending = false;
+
   async function sendMessage() {
+    if (isSending) return;
     const text = input.value.trim();
     if (!text) return;
 
+    isSending = true;
+    sendBtn.disabled = true;
     input.value = '';
     autoGrowInput(); // collapse back to one row after sending
     addMessage(text, 'user');
     chatHistory.push({"role": "user", "parts": [{"text": text}]});
 
     const indicator = addTypingIndicator();
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeoutId = controller ? setTimeout(() => controller.abort(), 35000) : null;
 
     try {
-      const response = await fetch('../main/api_chat.php', {
+      const fetchOpts = {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ messages: chatHistory })
-      });
-      
+      };
+      if (controller) fetchOpts.signal = controller.signal;
+
+      const response = await fetch('../main/api_chat.php', fetchOpts);
+      if (timeoutId) clearTimeout(timeoutId);
+
       const data = await response.json();
       indicator.remove();
 
@@ -351,9 +390,17 @@ document.addEventListener('DOMContentLoaded', function() {
         addMessage('Maaf, sistem AI sedang gangguan: ' + data.message, 'bot');
       }
     } catch (err) {
+      if (timeoutId) clearTimeout(timeoutId);
       indicator.remove();
-      addMessage('Maaf, terjadi kesalahan koneksi server.', 'bot');
+      if (err && err.name === 'AbortError') {
+        addMessage('Maaf, permintaan timeout. Silakan coba kirim ulang.', 'bot');
+      } else {
+        addMessage('Maaf, terjadi kesalahan koneksi server.', 'bot');
+      }
       console.error(err);
+    } finally {
+      isSending = false;
+      sendBtn.disabled = false;
     }
   }
 

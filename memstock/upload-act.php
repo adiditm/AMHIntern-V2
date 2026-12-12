@@ -1,8 +1,10 @@
-<?
+<?php
 	session_start();
-	
-	//print_r($_POST);
 	include("../server/config.php");
+	if (!isset($_SESSION['LoggedIn']) || $_SESSION['LoggedIn'] !== 'Yes' || empty($_SESSION['LoginUser'])) {
+		http_response_code(403);
+		exit('Unauthorized');
+	}
 	define ("MAX_SIZE","10000"); 
 	function getExtension($str) {
 			 $i = strrpos($str,".");
@@ -30,9 +32,9 @@
 	$extension = strtolower($extension);
 	//if it is not a known extension, we will suppose it is an error and will not  upload the file,  
 	//otherwise we will do more tests
-	if (($extension != "jpg") && ($extension != "jpeg") && ($extension != "png") && ($extension != "gif") && ($extension != "swf") && ($extension != "JPG") && ($extension != "JPEG") && ($extension != "PNG") && ($extension != "gif") && ($extension != "SWF")) {
+	if (!in_array($extension, array("jpg", "jpeg", "png", "gif"), true) || @getimagesize($_FILES['image']['tmp_name']) === false) {
 	//print error message
-		echo '<h1>Unknown extension!</h1>';
+		echo '<h1>Invalid image file!</h1>';
 		$errors=1;
 	}else{
 	//get the size of the image in bytes
@@ -50,14 +52,17 @@
 	//$image_name=time().'.'.$extension;
 	//$image_name=$_FILES['image']['name'];
 	//$image_name=$_FILES['image']['name'];
-	$image_name=$_SESSION['LoginUser'].".".$extension;
+	$safeUser = preg_replace('/[^A-Za-z0-9._-]/', '_', $_SESSION['LoginUser']);
+	$image_name = $safeUser . "." . $extension;
 	//the new name will be containing the full path where will be stored (images folder)
 	$newname="../images/user/".$image_name; // <---------------------------- DIREKTORI PUSAT PENYIMPANAN IMAGE / TUJUAN UPLOAD
 	//we verify if the image has been uploaded, and print error instead
 	if (file_exists($newname))
 	   unlink($newname);
 	$copied = move_uploaded_file($_FILES['image']['tmp_name'], $newname);
-	echo $vSQL="update m_anggota set fimage='$image_name' where fidmember='".$_SESSION['LoginUser']."'";
+	$imgEsc = mysql_real_escape_string($image_name);
+	$userEsc = mysql_real_escape_string($_SESSION['LoginUser']);
+	$vSQL="update m_anggota set fimage='$imgEsc' where fidmember='$userEsc'";
 	$db->query($vSQL);
 	if (!$copied) 
 	{

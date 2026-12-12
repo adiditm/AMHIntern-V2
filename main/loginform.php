@@ -127,6 +127,5 @@
 		}
 	</script>
 	<script src="../js/main.js"></script>
-	<? include_once("../framework/chat_widget.blade.php")?>
 </body>
 </html>
