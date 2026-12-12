@@ -6,6 +6,7 @@
   include_once("../classes/antaclass.php");
   include_once("../classes/memberclass.php");
     include_once("../classes/pulsaclass.php");
+  $vArrSMS=array('TI5', 'TI10', 'TI25', 'TI50','TI100');
   $vUserAnta =$oRules->getSettingByField('fantauser');
   $vPassAnta = $oRules->getSettingByField('fantapass');
    $vURLGetListPra = $oRules->getSettingByField('fantagetlist');
@@ -206,26 +207,25 @@
 			
 
 					$pattern = '/\{(?:[^{}]|(?R))*\}/x';
-					
-					preg_match_all($pattern, $vResult, $matches);
-					 $vJSon=$matches[0][0];
-				//	print_r($vJSon);
-					$vObjRes =json_decode($vJSon,true);
-					//print_r($vObjRes);  
-					$vResData = $vObjRes['results']['data'];
-								   
-				  
+					$vJSon = '';
+					if ($vResult !== false && preg_match_all($pattern, $vResult, $matches) && isset($matches[0][0])) {
+						$vJSon = $matches[0][0];
+					}
+					$vObjRes = ($vJSon != '') ? json_decode($vJSon, true) : array();
+					$vResData = (isset($vObjRes['results']['data']) && is_array($vObjRes['results']['data'])) ? $vObjRes['results']['data'] : array();
+					$vReqId = isset($vResData['request_id']) ? trim((string)$vResData['request_id']) : '';
+					$vResStatus = isset($vResData['status_code']) ? (string)$vResData['status_code'] : '';
+					$vProvMsg = '';
+					if (isset($vObjRes['results']['error']) && trim((string)$vObjRes['results']['error']) != '') {
+						$vProvMsg = trim((string)$vObjRes['results']['error']);
+					} else if (isset($vObjRes['results']['message']) && trim((string)$vObjRes['results']['message']) != '') {
+						$vProvMsg = trim((string)$vObjRes['results']['message']);
+					}
+					$vServerResponse = $vJSon;
+					$vRespEsc = addslashes($vServerResponse);
+					$vReqIdEsc = addslashes($vReqId);
 
-
-				  
-				//  exit;
-				 // $vResX=explode("|",$vResult);
-				 $vServerResponse= $vJSon;
-				 
-			//	 //exit;
-				  //$vXMLSent=$vResX[0];				
-
-			      $vSQL="update tb_trxpulsa set fserverresponse='$vServerResponse', fxmlsent='{$vResData['request_id']}' where fidtrx='$vNextID' and (fserverresponse='' or fserverresponse is null); ";
+			      $vSQL="update tb_trxpulsa set fserverresponse='$vRespEsc', fxmlsent='$vReqIdEsc' where fidtrx='$vNextID' and (fserverresponse='' or fserverresponse is null); ";
 				 
 				  $db->query($vSQL);	
 
@@ -275,17 +275,26 @@
 					  $oJual->reverseBalance($vUser,"Error! Kode produk $vKdProd sudah pernah diorderkan ke nomor $vMsisdn, tidak bisa diorder lagi dalam 24 jam!",$vHargaPost,$vNextID,$vKdProd);
 					  $oSystem->jsLocation('../memstock/pulsa_at.php');
 					  exit;
-				  }  else if ($vResData['status_code']=='0') {
+				  } else if ($vReqId != '' && $vResStatus === '0') {
 					  $vStatus='1';
 					  $oSystem->jsAlert("Sukses! Transaksi pulsa $vKdProd ke nomor $vMsisdn berhasil dikirim ke server pulsa, silakan tunggu pulsa masuk ke nomor tujuan!. Untuk mengetahui status transaksi terkini, klik tombol [Refresh List]!");
 					  $oSystem->jsLocation('../memstock/pulsa_at.php');
-				  }  else if ($vResData['status_code']=='1') {
+					  exit;
+				  } else if ($vReqId != '' && $vResStatus === '1') {
 					  $vStatus='0';
 					  $oSystem->jsAlert("Sukses! Transaksi pulsa $vKdProd ke nomor $vMsisdn berhasil, silakan tunggu pulsa masuk ke nomor tujuan!. Untuk mengetahui status transaksi terkini, klik tombol [Refresh List]!");
 					  $oSystem->jsLocation('../memstock/pulsa_at.php');
-				  } else  if ($vResData['status_code']=='2') {
+					  exit;
+				  } else if ($vResStatus === '2') {
 					  $oSystem->jsAlert("Transaksi Gagal, kemungkinan salah produk atau ada gangguan!");
 					  $oJual->reverseBalance($vUser,'Transaksi Gagal, kemungkinan salah produk atau ada gangguan!',$vHargaPost,$vNextID,$vKdProd);
+					  $oSystem->jsLocation('../memstock/pulsa_at.php');
+					  exit;
+				  } else {
+					  $vErrDetail = ($vProvMsg != '') ? $vProvMsg : 'Tidak ada request_id / response gagal dari provider pulsa';
+					  $vErrAlert = str_replace(array("'", "\r", "\n"), array("\\'", ' ', ' '), "Transaksi Gagal! $vErrDetail. Saldo Anda dikembalikan otomatis.");
+					  $oSystem->jsAlert($vErrAlert);
+					  $oJual->reverseBalance($vUser, "Transaksi Gagal ($vErrDetail)", $vHargaPost, $vNextID, $vKdProd);
 					  $oSystem->jsLocation('../memstock/pulsa_at.php');
 					  exit;
 				  } 
@@ -556,7 +565,7 @@ $vHargaP=$db->f('Harga') + $vFeePublic;
 							 $vStatus=$db->f('Status');
 							 $vType=$db->f('Jenis');
 							 $vLabel=strtoupper($db->f('Kode'))." $vNominal, NTA: ".number_format($vHarga,0,',','.').", Hrg. Jual: ".number_format($vHargaP,0,',','.');
-							  if (in_array($vValue,$vArrSMS))
+							  if (isset($vArrSMS) && is_array($vArrSMS) && in_array($vValue,$vArrSMS))
 							    $vLabel.=" (SMS)"; 
 
 					  ?>
@@ -904,24 +913,27 @@ s/d
 		  
 		  while($db->next_record()){
 			  
-			 $vRequestId=$db->f('fxmlsent');
+			 $vRequestId=trim((string)$db->f('fxmlsent'));
 			 $vIDTrx=$db->f('fidtrx');
-			 
+			 $vCurStat=$db->f('fstatustrx');
+			 if ($vRequestId == '' || $vCurStat != '1') {
+				continue;
+			 }
 				
 			 $vData = array("request_id"=>$vRequestId,'username'=>$vUserAnta,'password'=>$vPassAnta);		
 			 
-			 $vResultCheck=$oPulsa->genPost($vURLCheck,$vData,'');		
-			 $vObjCheck = json_decode($vResultCheck,true);
-			 $vDataCheck = $vObjCheck['results']['data'];
-			 $vStatus = $vDataCheck['status_code'];
-			 $vSN = $vDataCheck['sn'];
-			 if($vStatus=='1') {
+			 $vResultCheck=$oPulsa->genPost($vURLCheck,$vData,'',20);		
+			 $vObjCheck = ($vResultCheck !== false && $vResultCheck != '') ? json_decode($vResultCheck,true) : array();
+			 $vDataCheck = (isset($vObjCheck['results']['data']) && is_array($vObjCheck['results']['data'])) ? $vObjCheck['results']['data'] : array();
+			 $vStatus = isset($vDataCheck['status_code']) ? (string)$vDataCheck['status_code'] : '';
+			 $vSN = isset($vDataCheck['sn']) ? addslashes((string)$vDataCheck['sn']) : '';
+			 if($vStatus==='1') {
 				$vSQL ="update tb_trxpulsa set fstatustrx='0', fsn='$vSN' where fidtrx='$vIDTrx' ";
 				$dbin->query($vSQL); 
-			 } else if($vStatus=='0') {
+			 } else if($vStatus==='0') {
 				$vSQL ="update tb_trxpulsa set fstatustrx='1' where fidtrx='$vIDTrx' ";
 				$dbin->query($vSQL); 
-			 } 			 if($vStatus=='2') {
+			 } else if($vStatus==='2') {
 				$vSQL ="update tb_trxpulsa set fstatustrx='4' where fidtrx='$vIDTrx' ";
 				$dbin->query($vSQL); 
 			 }
@@ -955,9 +967,9 @@ s/d
 			     $vStatText='Berhasil';
 				 if ($vSNDB !='' || $vVNDB !='')
 				    $vStatText.=", SN: $vSNDB, VN: $vVNDB";
-			 } else if ($vStatDB=='1' && preg_match("/error/",$vResponse))
+			 } else if ($vStatDB=='1' && (trim($db->f('fxmlsent')) == '' || preg_match('/"error"\s*:\s*"[^"]+"/', $vResponse)))
 			     $vStatText='Gagal';
-			 else if ($vStatDB=='1' && !preg_match("/error/",$vResponse))
+			 else if ($vStatDB=='1')
 			     $vStatText='Diproses';
 			 else if ($vStatDB=='11' || $vStatDB=='4')
 			     $vStatText='Gagal';

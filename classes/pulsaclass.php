@@ -340,7 +340,7 @@ if (session_status() == PHP_SESSION_NONE) {
 
 	}
 	
-	function genPost($pURL,$pParam,$pCookie) {
+	function genPost($pURL,$pParam,$pCookie,$pTimeout=75) {
 				//echo $pParam;
 				$curl = curl_init();
 				//curl_setopt($curl, CURLOPT_SSLVERSION,3);
@@ -353,6 +353,8 @@ if (session_status() == PHP_SESSION_NONE) {
 			//	curl_setopt($curl, CURLOPT_COOKIEFILE, $pCookie);
 				//curl_setopt($curl, CURLOPT_COOKIESESSION,1);
 				curl_setopt($curl, CURLOPT_RETURNTRANSFER, true);
+				curl_setopt($curl, CURLOPT_CONNECTTIMEOUT, 15);
+				curl_setopt($curl, CURLOPT_TIMEOUT, (int)$pTimeout);
 				//curl_setopt($curl, CURLOPT_USERAGENT, "Mozilla/4.0 (compatible; MSIE 5.01; Windows NT 5.0)");
 				curl_setopt($curl, CURLOPT_URL, $pURL);
 

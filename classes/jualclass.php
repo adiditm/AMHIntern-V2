@@ -3479,7 +3479,8 @@ function getHargaSat($pID) {
 
 function reverseBalance($vUser,$vDesc,$vHarga,$vIDTrx,$vKdProd) {
 	    global $oDB, $dbin, $oProduct, $oNetwork, $oMember, $oRules, $oKomisi,$oMember;
-		$vsql="update tb_trxpulsa set fstatustrx=4,ftglupdate=now(),flastuser='system', fket=concat(fket,'$vDesc') where fidtrx='$vIDTrx' and fstatustrx not in ('4','0','11')";
+		$vDescClean = trim(str_replace(array("'", '"', "\r", "\n"), array('', '', ' ', ' '), $vDesc));
+		$vsql="update tb_trxpulsa set fstatustrx=4,ftglupdate=now(),flastuser='system', fket=concat(fket,' - $vDescClean') where fidtrx='$vIDTrx' and fstatustrx not in ('4','0','11')";
 		$oDB->query($vsql);
 		if ($oDB->affected_rows() <=0)
 		exit;
@@ -3490,8 +3491,8 @@ function reverseBalance($vUser,$vDesc,$vHarga,$vIDTrx,$vKdProd) {
 		$vBal=$vLastBal+$vHarga;
 		
 		
-		$vDesc="Reversal atau refund transaksi gagal ($vDesc), $vIDTrx, pembelian pulsa atau PLN $vKdProd ";
-		$oKomisi->insertMutasi($vUser,$vUser,date("Y-m-d H:i:s"),$vDesc,$vHarga,0,$vBal,'pulsa') ;
+		$vDescMutasi = substr("Reversal atau refund transaksi gagal ($vDescClean), $vIDTrx, pembelian pulsa atau PLN $vKdProd ", 0, 200);
+		$oKomisi->insertMutasi($vUser,$vUser,date("Y-m-d H:i:s"),$vDescMutasi,$vHarga,0,$vBal,'pulsa',$vIDTrx) ;
 		$oMember->updateBalBis($vUser,$vBal);
 	
 /*	
